@@ -1,0 +1,5 @@
+digraph Heap {
+	rankdir=TB
+	node [fillcolor=lightgreen shape=circle style=filled]
+	h0 [label=1234 fillcolor=lightyellow]
+}

@@ -9,6 +9,12 @@
 import tkinter as tk
 from tkinter import messagebox, ttk
 import datetime
+import matplotlib.pyplot as plt
+import matplotlib.patches as mpatches
+from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
+from matplotlib.figure import Figure
+import networkx as nx
+import os
 
 # ==========================================
 # 1. CLASE TAREA (Modelo de Datos)
@@ -217,6 +223,133 @@ class GestorTareas:
         return res
 
 # ==========================================
+# 5. VISUALIZADOR DE GRAFOS
+# ==========================================
+class VisualizadorGrafos:
+    @staticmethod
+    def construir_grafo_avl(nodo, graph=None, pos=None, contador=[0], x=0, y=0, layer=1):
+        """Construye un grafo networkx del árbol AVL"""
+        if graph is None:
+            graph = nx.DiGraph()
+            pos = {}
+        
+        if not nodo:
+            return graph, pos
+        
+        node_id = f"avl_{nodo.tarea.id}"
+        label = f"{nodo.tarea.id}"
+        graph.add_node(node_id, label=label, prioridad=nodo.tarea.prioridad_val)
+        pos[node_id] = (x, y)
+        
+        # Calcular posiciones de hijos
+        offset = 2 / layer
+        if nodo.izquierda:
+            child_id_izq = f"avl_{nodo.izquierda.tarea.id}"
+            graph.add_edge(node_id, child_id_izq)
+            VisualizadorGrafos.construir_grafo_avl(nodo.izquierda, graph, pos, contador, x - offset, y - 1, layer + 1)
+        
+        if nodo.derecha:
+            child_id_der = f"avl_{nodo.derecha.tarea.id}"
+            graph.add_edge(node_id, child_id_der)
+            VisualizadorGrafos.construir_grafo_avl(nodo.derecha, graph, pos, contador, x + offset, y - 1, layer + 1)
+        
+        return graph, pos
+    
+    @staticmethod
+    def construir_grafo_heap(heap_list):
+        """Construye un grafo networkx del heap"""
+        graph = nx.DiGraph()
+        pos = {}
+        
+        for i, tarea in enumerate(heap_list):
+            node_id = f"heap_{i}"
+            label = f"{tarea.id}"
+            graph.add_node(node_id, label=label, prioridad=tarea.prioridad_val)
+            
+            # Calcular posición en forma de árbol binario completo
+            depth = int(i.bit_length() - 1) if i > 0 else 0
+            pos_en_nivel = i - (2 ** depth - 1)
+            x = pos_en_nivel - (2 ** (depth - 1) if depth > 0 else 0)
+            y = -depth
+            pos[node_id] = (x, y)
+            
+            # Agregar arista con padre
+            if i > 0:
+                padre_idx = (i - 1) // 2
+                padre_id = f"heap_{padre_idx}"
+                graph.add_edge(padre_id, node_id)
+        
+        return graph, pos
+    
+    @staticmethod
+    def dibujar_avl(ax, nodo):
+        """Dibuja el árbol AVL en un matplotlib axis"""
+        if not nodo:
+            ax.text(0.5, 0.5, "No hay tareas en el AVL", 
+                   ha='center', va='center', fontsize=12, color='gray')
+            ax.set_xlim(0, 1)
+            ax.set_ylim(0, 1)
+            ax.axis('off')
+            return
+        
+        graph, pos = VisualizadorGrafos.construir_grafo_avl(nodo)
+        
+        # Colorear nodos por prioridad
+        colors = []
+        for node in graph.nodes():
+            prio = graph.nodes[node].get('prioridad', 2)
+            if prio == 3:
+                colors.append('#e74c3c')  # Rojo - Alta
+            elif prio == 2:
+                colors.append('#f39c12')  # Naranja - Media
+            else:
+                colors.append('#2ecc71')  # Verde - Baja
+        
+        nx.draw_networkx_nodes(graph, pos, ax=ax, node_color=colors, node_size=800, node_shape='o')
+        nx.draw_networkx_edges(graph, pos, ax=ax, edge_color='gray', arrows=True, arrowsize=20, width=2)
+        
+        # Etiquetas
+        labels = {node: graph.nodes[node]['label'] for node in graph.nodes()}
+        nx.draw_networkx_labels(graph, pos, labels, ax=ax, font_size=9, font_weight='bold')
+        
+        ax.set_title("Árbol AVL (Búsqueda por ID)", fontsize=12, fontweight='bold', color='#e74c3c')
+        ax.axis('off')
+    
+    @staticmethod
+    def dibujar_heap(ax, heap_list):
+        """Dibuja el heap en un matplotlib axis"""
+        if not heap_list:
+            ax.text(0.5, 0.5, "No hay tareas en el Heap", 
+                   ha='center', va='center', fontsize=12, color='gray')
+            ax.set_xlim(0, 1)
+            ax.set_ylim(0, 1)
+            ax.axis('off')
+            return
+        
+        graph, pos = VisualizadorGrafos.construir_grafo_heap(heap_list)
+        
+        # Colorear nodos por prioridad
+        colors = []
+        for node in graph.nodes():
+            prio = graph.nodes[node].get('prioridad', 2)
+            if prio == 3:
+                colors.append('#e74c3c')  # Rojo - Alta
+            elif prio == 2:
+                colors.append('#f39c12')  # Naranja - Media
+            else:
+                colors.append('#2ecc71')  # Verde - Baja
+        
+        nx.draw_networkx_nodes(graph, pos, ax=ax, node_color=colors, node_size=600, node_shape='o')
+        nx.draw_networkx_edges(graph, pos, ax=ax, edge_color='gray', arrows=True, arrowsize=15, width=1.5)
+        
+        # Etiquetas
+        labels = {node: graph.nodes[node]['label'] for node in graph.nodes()}
+        nx.draw_networkx_labels(graph, pos, labels, ax=ax, font_size=8, font_weight='bold')
+        
+        ax.set_title("Heap de Prioridad (Max-Heap)", fontsize=12, fontweight='bold', color='#9b59b6')
+        ax.axis('off')
+
+# ==========================================
 # 5. INTERFAZ GRÁFICA (GUI)
 # ==========================================
 class App:
@@ -225,7 +358,7 @@ class App:
         self.gestor = GestorTareas()
         self.root = root
         self.root.title("Sistema de Gestión de Tareas (Heap + AVL)")
-        self.root.geometry("900x700")
+        self.root.geometry("1200x750")
         self.root.configure(bg="#f0f0f0")
         
         # Colores personalizados
@@ -293,12 +426,20 @@ class App:
                                  relief="raised", padx=12, pady=6, cursor="hand2")
         btn_historial.pack(side="left", padx=10)
         
-        # --- Lista de Tareas (Visualización) ---
-        frame_tabla = tk.LabelFrame(self.main_frame, text="Tareas Activas", font=("Arial", 11, "bold"),
-                                   bg=self.color_light, fg=self.color_header, padx=10, pady=10)
-        frame_tabla.pack(fill="both", expand=True, padx=15, pady=10)
+        btn_grafos = tk.Button(frame_act, text="📊 Ver Grafos", command=self.mostrar_grafos,
+                              bg="#9b59b6", fg="white", font=("Arial", 10, "bold"),
+                              relief="raised", padx=12, pady=6, cursor="hand2")
+        btn_grafos.pack(side="left", padx=10)
         
-        self.tree = ttk.Treeview(frame_tabla, columns=("ID", "Desc", "Prio", "Fecha", "Vencimiento"), show="headings", height=15)
+        # --- Tabs para Tabla y Grafos ---
+        self.notebook = ttk.Notebook(self.main_frame)
+        self.notebook.pack(fill="both", expand=True, padx=15, pady=10)
+        
+        # Tab 1: Tabla
+        frame_tabla_tab = tk.Frame(self.notebook, bg=self.color_light)
+        self.notebook.add(frame_tabla_tab, text="📋 Tabla")
+        
+        self.tree = ttk.Treeview(frame_tabla_tab, columns=("ID", "Desc", "Prio", "Fecha", "Vencimiento"), show="headings", height=15)
         self.tree.heading("ID", text="ID")
         self.tree.heading("Desc", text="Descripción")
         self.tree.heading("Prio", text="Prioridad")
@@ -306,7 +447,7 @@ class App:
         self.tree.heading("Vencimiento", text="Fecha Vencimiento")
         
         self.tree.column("ID", width=40)
-        self.tree.column("Desc", width=250)
+        self.tree.column("Desc", width=350)
         self.tree.column("Prio", width=80)
         self.tree.column("Fecha", width=120)
         self.tree.column("Vencimiento", width=120)
@@ -318,12 +459,19 @@ class App:
         style.configure("Treeview.Heading", font=("Arial", 10, "bold"), background=self.color_primary, foreground="white")
         style.map('Treeview', background=[('selected', self.color_header)])
         
-        self.tree.pack(fill="both", expand=True, side="left")
+        self.tree.pack(fill="both", expand=True, side="left", padx=10, pady=10)
         
         # Scrollbar
-        scrollbar = ttk.Scrollbar(frame_tabla, orient="vertical", command=self.tree.yview)
-        scrollbar.pack(side="right", fill="y")
+        scrollbar = ttk.Scrollbar(frame_tabla_tab, orient="vertical", command=self.tree.yview)
+        scrollbar.pack(side="right", fill="y", padx=(0, 10), pady=10)
         self.tree.configure(yscrollcommand=scrollbar.set)
+        
+        # Tab 2: Grafos
+        self.frame_grafos_tab = tk.Frame(self.notebook, bg="#f0f0f0")
+        self.notebook.add(self.frame_grafos_tab, text="📊 Visualización")
+        
+        tk.Label(self.frame_grafos_tab, text="Selecciona una visualización en el botón 'Ver Grafos'",
+                font=("Arial", 12), bg="#f0f0f0", fg="#7f8c8d").pack(pady=20)
         
         self.actualizar_lista()
     
@@ -458,6 +606,52 @@ class App:
         tk.Button(frame_botones, text="✓ Cerrar", command=ventana_h.destroy,
                  bg="#3498db", fg="white", font=("Arial", 10, "bold"),
                  relief="raised", padx=20, pady=8, cursor="hand2").pack(side="right", padx=10)
+    
+    def mostrar_grafos(self):
+        """Muestra los grafos del AVL y Heap en la ventana de visualización"""
+        if not self.gestor.raiz_avl and not self.gestor.heap.heap:
+            messagebox.showwarning("Advertencia", "No hay tareas para visualizar.")
+            return
+        
+        # Limpiar el frame de grafos
+        for widget in self.frame_grafos_tab.winfo_children():
+            widget.destroy()
+        
+        # Crear figura con dos subplots
+        fig = Figure(figsize=(12, 5), dpi=100)
+        ax1 = fig.add_subplot(121)
+        ax2 = fig.add_subplot(122)
+        
+        # Dibujar AVL
+        VisualizadorGrafos.dibujar_avl(ax1, self.gestor.raiz_avl)
+        
+        # Dibujar Heap
+        VisualizadorGrafos.dibujar_heap(ax2, self.gestor.heap.heap)
+        
+        # Ajustar espacios
+        fig.tight_layout()
+        
+        # Incrustar en tkinter
+        canvas = FigureCanvasTkAgg(fig, master=self.frame_grafos_tab)
+        canvas.draw()
+        canvas.get_tk_widget().pack(fill="both", expand=True, padx=10, pady=10)
+        
+        # Frame de información
+        frame_info = tk.Frame(self.frame_grafos_tab, bg="#ecf0f1", height=60)
+        frame_info.pack(fill="x", padx=10, pady=5)
+        frame_info.pack_propagate(False)
+        
+        info_texto = f"✓ AVL: {self._contar_nodos(self.gestor.raiz_avl)} nodos | Heap: {len(self.gestor.heap.heap)} elementos"
+        tk.Label(frame_info, text=info_texto, font=("Arial", 10), bg="#ecf0f1", fg="#27ae60").pack(pady=10)
+        
+        self.notebook.select(self.frame_grafos_tab)
+    
+    @staticmethod
+    def _contar_nodos(nodo):
+        """Cuenta los nodos del AVL"""
+        if not nodo:
+            return 0
+        return 1 + App._contar_nodos(nodo.izquierda) + App._contar_nodos(nodo.derecha)
 
 if __name__ == "__main__":
     root = tk.Tk()

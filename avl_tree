@@ -1,0 +1,6 @@
+digraph AVL {
+	rankdir=TB
+	node [fillcolor=lightblue shape=ellipse style=filled]
+	n1 [label="1234
+(Hola, mund)" fillcolor=lightyellow]
+}
